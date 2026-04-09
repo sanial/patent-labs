@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "privacyMode": { "type": "boolean", "description": "True if using Gemma (privacy), False if using Gemini (public)" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "PatentSearch": {
+      "title": "Patent Search",
+      "description": "A search performed by a user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "query": { "type": "string" },
+        "results": { "type": "array", "items": { "type": "object" } },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "query", "timestamp"]
+    },
+    "Diagram": {
+      "title": "Technical Diagram",
+      "description": "Synthesized technical diagram from patent data",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "patentIds": { "type": "array", "items": { "type": "string" } },
+        "mermaidCode": { "type": "string" },
+        "metadata": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "patentIds", "mermaidCode", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents"
+    },
+    "/searches/{searchId}": {
+      "schema": "PatentSearch",
+      "description": "Patent search history"
+    },
+    "/diagrams/{diagramId}": {
+      "schema": "Diagram",
+      "description": "Saved technical diagrams"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Patent Labs",
+  "description": "Multimodal engine for synthesizing and comparing USPTO patent documents with interactive technical diagrams.",
+  "requestFramePermissions": []
+}

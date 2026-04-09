@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required, email format)
+    //   - displayName: string (optional)
+    //   - privacyMode: bool (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: searches
+    // Document ID: searchId
+    // Fields:
+    //   - userId: string (required, owner)
+    //   - query: string (required)
+    //   - results: list (optional)
+    //   - timestamp: timestamp (required)
+    //
+    // Collection: diagrams
+    // Document ID: diagramId
+    // Fields:
+    //   - userId: string (required, owner)
+    //   - patentIds: list (required, strings)
+    //   - mermaidCode: string (required)
+    //   - metadata: map (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Validation Functions
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidSearch(data) {
+      return data.keys().hasAll(['userId', 'query', 'timestamp']) &&
+             data.userId == request.auth.uid &&
+             data.query is string && data.query.size() > 0 && data.query.size() < 1000 &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidDiagram(data) {
+      return data.keys().hasAll(['userId', 'patentIds', 'mermaidCode', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.patentIds is list &&
+             data.mermaidCode is string && data.mermaidCode.size() < 10000 &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                    request.resource.data.uid == resource.data.uid;
+    }
+
+    match /searches/{searchId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidSearch(request.resource.data);
+      allow update: if false; // Searches are immutable
+      allow delete: if isDocOwner();
+    }
+
+    match /diagrams/{diagramId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidDiagram(request.resource.data);
+      allow update: if isDocOwner() && isValidDiagram(request.resource.data) &&
+                    request.resource.data.userId == resource.data.userId;
+      allow delete: if isDocOwner();
+    }
+  }
+}
