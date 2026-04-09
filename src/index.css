@@ -214,21 +214,35 @@ body {
 
 .thumbnail-carousel {
   display: flex;
-  gap: 1rem;
-  padding: 1.5rem 2rem;
+  gap: 0.75rem;
+  padding: 1rem 1.5rem;
   overflow-x: auto;
-  scrollbar-width: none; /* Firefox */
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(0, 0, 0, 0.3);
   border-bottom: 1px solid var(--glass-border);
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-primary) transparent;
 }
 
 .thumbnail-carousel::-webkit-scrollbar {
-  display: none; /* Chrome/Safari */
+  height: 4px; /* Thin and elegant */
+}
+
+.thumbnail-carousel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thumbnail-carousel::-webkit-scrollbar-thumb {
+  background: var(--glass-border);
+  border-radius: 10px;
+}
+
+.thumbnail-carousel:hover::-webkit-scrollbar-thumb {
+  background: var(--accent-primary);
 }
 
 .thumbnail-item {
-  flex: 0 0 120px;
-  aspect-ratio: 1/1.4;
+  flex: 0 0 80px; /* Reduced width */
+  height: 110px; /* Consistent height */
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
@@ -236,22 +250,22 @@ body {
 }
 
 .thumbnail-item:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   opacity: 1;
 }
 
 .thumbnail-item.active {
   opacity: 1;
   transform: scale(1.05);
-  box-shadow: 0 0 0 2px var(--accent-primary), 0 10px 20px rgba(0,0,0,0.5);
+  box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
 .analysis-stage {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 350px 1fr; /* 30/70 proportion */
   gap: 2rem;
-  padding: 2rem;
+  padding: 1.5rem;
   overflow-y: auto;
 }
 
@@ -263,9 +277,11 @@ body {
 
 .page-preview-large {
   width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
   border-radius: 12px;
-  box-shadow: 0 20px 40px rgba(0,0,0,0.4);
-  background: black;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  background: #000;
   position: sticky;
   top: 0;
 }
@@ -273,10 +289,31 @@ body {
 .insights-panel {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.5rem;
 }
 
-@media (max-width: 1200px) {
+/* Floating Chat Toggle */
+.chat-toggle-floating {
+  position: absolute;
+  top: 1.5rem;
+  right: 1.5rem;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  transition: all 0.3s ease;
+}
+
+.chat-toggle-floating:hover {
+  background: rgba(255, 255, 255, 0.05);
+  transform: scale(1.05);
+}
+
+@media (max-width: 1000px) {
   .analysis-stage {
     grid-template-columns: 1fr;
   }

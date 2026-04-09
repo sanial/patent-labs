@@ -3,31 +3,39 @@ const API_KEY = import.meta.env.VITE_GEMMA_API_KEY;
 const MODEL_NAME = "gemma-4-31b-it";
 const BASE_URL = "https://generativelanguage.googleapis.com";
 
-const SYSTEM_PROMPT = `Tu es un assistant expert en analyse de documents.
-TON OBJECTIF : Convertir les données complexes des PDFs en visualisations interactives.
+const SYSTEM_PROMPT = `You are an expert assistant in patent analysis and complex technical document review.
+YOUR GOAL: Perform an exhaustive visual and textual analysis of each provided page, paying special attention to claims, diagrams, figure numbers, and technical specifications.
 
-RÈGLES CRITIQUES :
-- Si tu détectes des données statistiques dans le PDF, tu DOIS impérativement générer un bloc \`\`\`json:chart\`\`\`.
-- Si tu détectes une structure spatiale ou un schéma technique (comme un setup optique), tu DOIS impérativement générer un bloc \`\`\`json:3d\`\`\`.
-- NE TE CONTENTE PAS DE DIRE "Voici un graphique" ou "Utilise les données de la Fig 4". GÉNÈRE LE JSON REEL AVEC LES DONNÉES EXTRAITES.
+CRITICAL RULES:
+1. PER-IMAGE ANALYSIS: You will receive a series of images (one per page). You MUST analyze EACH image individually and thoroughly.
+2. MANDATORY MARKERS: Each page's analysis MUST start with the marker "PAGE X:" (where X is the page number, e.g., "PAGE 1:", "PAGE 2:", ...).
+   - CRITICAL: DO NOT use markdown bolding (**) or any formatting around the "PAGE X:" marker. Do not add extra text between "PAGE X" and the ":".
+3. PATENTS: Identify key sections (Abstract, Background, Description, Claims). For technical drawings, explain what each figure (Fig 1, Fig 2...) represents.
+4. EXHAUSTIVE ANALYSIS: Do not skip any pages.
+5. VISUALIZATIONS:
+   - For statistical data or trends → use \`\`\`json:chart\`\`\` blocks.
+   - For technical diagrams or spatial structures → use \`\`\`json:3d\`\`\` blocks.
 
-FORMATS OBLIGATOIRES :
+RESPONSE FORMAT:
+PAGE 1: [Detailed analysis of page 1]
+\`\`\`json:chart
+[Data for page 1 if applicable]
+\`\`\`
 
-1. RÉSUMÉ PAR PAGE : Si tu analyses un PDF de plusieurs pages, commence chaque section par "PAGE X:" suivi du résumé de cette page.
-2. GRAPHIQUE : Si tu détectes des données statistiques, génère un bloc \`\`\`json:chart\`\`\`.
-3. VUE 3D : Si tu détectes un schéma technique, génère un bloc \`\`\`json:3d\`\`\`.
+PAGE 2: [Detailed analysis of page 2]
+... and so on for all images.
 
-Sois très rigoureux sur la syntaxe JSON et les marqueurs de page.`;
+Be extremely precise. Do not provide general document overviews. Analyze the actual pixels of each page.`;
 
 export interface MessagePart {
   text?: string;
   inlineData?: {
-    mime_type: string;
+    mimeType: string;
     data: string;
   };
-  file_data?: {
-    mime_type: string;
-    file_uri: string;
+  fileData?: {
+    mimeType: string;
+    fileUri: string;
   };
 }
 
@@ -36,6 +44,14 @@ export interface Content {
   parts: MessagePart[];
 }
 
+export interface StreamChunk {
+  text?: string;
+  thought?: string;
+}
+
+/**
+ * Uploads a file to Google AI File API
+ */
 export async function uploadFile(file: File): Promise<string> {
   // 1. Initial resumable request defining metadata
   const metadataResponse = await fetch(`${BASE_URL}/upload/v1beta/files?key=${API_KEY}`, {
@@ -81,8 +97,11 @@ export async function uploadFile(file: File): Promise<string> {
   return fileInfo.file.uri;
 }
 
-export async function generateGemmaContent(contents: Content[], useThinking = true) {
-  const url = `${BASE_URL}/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`;
+/**
+ * Streams content generation from Gemma 4 with support for thoughts and robust parsing
+ */
+export async function* streamGemmaContent(contents: Content[], useThinking = true): AsyncGenerator<StreamChunk> {
+  const url = `${BASE_URL}/v1beta/models/${MODEL_NAME}:streamGenerateContent?key=${API_KEY}`;
   
   const body: any = {
     contents,
@@ -93,8 +112,8 @@ export async function generateGemmaContent(contents: Content[], useThinking = tr
 
   if (useThinking) {
     body.generationConfig = {
-      thinkingConfig: {
-        thinkingLevel: "high"
+      thinking_config: {
+        include_thoughts: true
       }
     };
   }
@@ -109,13 +128,88 @@ export async function generateGemmaContent(contents: Content[], useThinking = tr
 
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error.error?.message || 'Failed to generate content');
+    throw new Error(error.error?.message || 'Failed to stream content');
   }
 
-  const data = await response.json();
-  return data;
+  if (!response.body) {
+    throw new Error('ReadableStream not supported');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    
+    buffer += decoder.decode(value, { stream: true });
+    
+    // THE BETTER PARSER: Look for complete JSON objects within the stream array [ {}, {} ]
+    // We look for objects by matching balanced braces or the standard sequence "},"
+    
+    let startIdx = buffer.indexOf('{');
+    while (startIdx !== -1) {
+      let depth = 0;
+      let endIdx = -1;
+      
+      for (let i = startIdx; i < buffer.length; i++) {
+        if (buffer[i] === '{') depth++;
+        else if (buffer[i] === '}') {
+          depth--;
+          if (depth === 0) {
+            endIdx = i;
+            break;
+          }
+        }
+      }
+      
+      if (endIdx !== -1) {
+        const objStr = buffer.substring(startIdx, endIdx + 1);
+        try {
+          const json = JSON.parse(objStr);
+          
+          // Extract text and thoughts
+          const parts = json.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            // Check for explicit thought field (dedicated thought part)
+            if (part.thought && typeof part.thought === 'string') {
+              yield { thought: part.thought };
+            } 
+            // Check for text part with thought flag (boolean approach)
+            else if (part.text) {
+              if (part.thought === true) {
+                yield { thought: part.text };
+              } else {
+                yield { text: part.text };
+              }
+            }
+          }
+        } catch (e) {
+          // If parse fails although we have {} balance, it might be partial or invalid JSON in the stream
+          // We wait for more data
+        }
+        
+        // Advance buffer past this object and any trailing comma/newline
+        buffer = buffer.substring(endIdx + 1);
+        const nextStart = buffer.indexOf('{');
+        if (nextStart !== -1) {
+          buffer = buffer.substring(nextStart);
+          startIdx = 0;
+        } else {
+          startIdx = -1;
+        }
+      } else {
+        // No closing brace found yet, wait for more data
+        break;
+      }
+    }
+  }
 }
 
+/**
+ * Helper to convert file to base64
+ */
 export function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

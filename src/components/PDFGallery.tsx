@@ -18,9 +18,11 @@ export function PDFGallery({ pages, isAnalyzing, analysisResults }: PDFGalleryPr
     if (!analysisResults) return {};
     
     const insights: Record<number, string> = {};
-    const parts = analysisResults.split(/PAGE (\d+):/i);
+    // Regex that handles **PAGE X:**, *Page X:*, # Page X, etc. 
+    // Captures the page number (\d+) and ignores extra decorations.
+    const parts = analysisResults.split(/(?:\n|^)(?:\*\*|\*|#)?\s*PAGE\s+(\d+)\b[^\n]*?[:\-]\s*(?:\*\*|\*|#)?/i);
     
-    // parts[0] is everything before "PAGE 1:"
+    // parts[0] is everything before any "PAGE X:" marker
     for (let i = 1; i < parts.length; i += 2) {
       const pageNum = parseInt(parts[i]);
       const content = parts[i + 1] || '';
@@ -136,10 +138,11 @@ export function PDFGallery({ pages, isAnalyzing, analysisResults }: PDFGalleryPr
                 </div>
 
                 {/* Global results if they don't have a page marker */}
-                {analysisResults && !analysisResults.includes(`PAGE ${selectedPage.index}:`) && selectedPageIndex === 0 && (
+                {/* Global results if they appear BEFORE any page marker and there's no insight for current page */}
+                {analysisResults && !pageInsights[selectedPage.index] && selectedPageIndex === 0 && (
                   <div style={{ marginTop: '1rem', opacity: 0.7 }}>
                     <h4 style={{ fontSize: '0.8rem', color: '#9AA0A6', marginBottom: '1rem' }}>General Document Context</h4>
-                    <VisualizationHub content={analysisResults.split(/PAGE \d+:/i)[0]} />
+                    <VisualizationHub content={analysisResults.split(/(?:\n|^)(?:\*\*|\*|#)?\s*PAGE\s+\d+\b/i)[0]} />
                   </div>
                 )}
               </motion.div>
@@ -147,7 +150,7 @@ export function PDFGallery({ pages, isAnalyzing, analysisResults }: PDFGalleryPr
           ) : (
             <div style={{ gridColumn: '1 / -1', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', opacity: 0.3 }}>
               <BrainCircuit size={64} style={{ marginBottom: '1.5rem' }} />
-              <p style={{ fontSize: '1.2rem' }}>Prêt pour l'analyse multi-modale de vos documents.</p>
+              <p style={{ fontSize: '1.2rem' }}>Ready for multi-modal document analysis.</p>
             </div>
           )}
         </AnimatePresence>
