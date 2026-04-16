@@ -16,7 +16,7 @@ import {
   User,
   type AuthError,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, query, where, onSnapshot, orderBy, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, query, where, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { Search, Shield, ShieldOff, Zap, FileText, BarChart3, History, LogIn, LogOut, Loader2, ChevronRight, Layers } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Diagram } from './components/Diagram';
@@ -42,6 +42,7 @@ export default function App() {
   const [diagramCode, setDiagramCode] = useState<string | null>(null);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
+  const [activeSearchId, setActiveSearchId] = useState<string | null>(null);
 
   const isLocalhost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
@@ -95,11 +96,18 @@ export default function App() {
         // Load history
         const q = query(
           collection(db, 'searches'),
-          where('userId', '==', user.uid),
-          orderBy('timestamp', 'desc')
+          where('userId', '==', user.uid)
         );
         const unsubHistory = onSnapshot(q, (snapshot) => {
-          setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+          const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          items.sort((a: any, b: any) => {
+            const aTime = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0;
+            const bTime = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0;
+            return bTime - aTime;
+          });
+          setHistory(items);
+        }, (error) => {
+          console.error('History load error:', error);
         });
         setLoading(false);
         return () => unsubHistory();
@@ -152,7 +160,8 @@ export default function App() {
 
   const handleSearch = async (e: React.FormEvent, useAI: boolean = false) => {
     e.preventDefault();
-    if (!searchQuery.trim() || isSearching) return;
+    const queryText = searchQuery.trim();
+    if (!queryText || isSearching) return;
 
     const mockResults = [
       { id: 'US1234567', title: 'Neural Network for Banana Ripeness Detection', abstract: 'A system for detecting ripeness using multimodal sensors...' },
@@ -160,24 +169,29 @@ export default function App() {
       { id: 'US9999999', title: 'Blockchain-based Supply Chain for Tropical Fruits', abstract: 'Decentralized ledger for tracking banana origin and quality...' }
     ];
 
+    let results: any[] = [];
+
     setIsSearching(true);
     setSearchError(null);
-    setSearchResults([]); 
+    setSearchResults([]);
+    setSelectedPatents([]);
+    setDiagramCode(null);
+    setActiveSearchId(null);
     try {
       if (useAI) {
-        console.log("Using AI Search...");
-        const aiResults = await searchPatentsWithAI(searchQuery);
+        console.log('Using AI Search...');
+        const aiResults = await searchPatentsWithAI(queryText);
         if (aiResults.length > 0) {
-          setSearchResults(aiResults);
+          results = aiResults;
         } else {
-          setSearchResults(mockResults);
+          results = mockResults;
           setSearchError('AI search returned no live results, so sample results are being shown.');
         }
       } else {
         const response = await fetch('/api/patent-search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: searchQuery }),
+          body: JSON.stringify({ query: queryText }),
         });
 
         const data = await response.json();
@@ -187,16 +201,16 @@ export default function App() {
         }
 
         const rawResults = data.results || data.items || data.documents || data.patentTrials || [];
-        
-        let results = rawResults.map((p: any) => ({
+
+        results = rawResults.map((p: any) => ({
           ...p,
           id: String(p.id || p.documentNumber || p.patentNumber || '').replace(/,/g, '')
         }));
-        
+
         if (results.length === 0) {
-          console.log("API returned no results, trying AI Search fallback...");
+          console.log('API returned no results, trying AI Search fallback...');
           try {
-            const aiResults = await searchPatentsWithAI(searchQuery);
+            const aiResults = await searchPatentsWithAI(queryText);
             results = aiResults.length > 0 ? aiResults.map((p: any) => ({
               ...p,
               id: String(p.id).replace(/,/g, '')
@@ -211,23 +225,33 @@ export default function App() {
             setSearchError('The USPTO proxy returned no results and Gemini fallback is unavailable. Add GEMINI_API_KEY to .env.local for live AI results.');
           }
         }
-        setSearchResults(results);
-
-        if (user) {
-          await setDoc(doc(collection(db, 'searches')), {
-            userId: user.uid,
-            query: searchQuery,
-            results: results.slice(0, 5),
-            timestamp: serverTimestamp(),
-          });
-        }
       }
     } catch (error) {
-      console.error("Search error:", error);
-      setSearchResults(mockResults);
+      console.error('Search error:', error);
+      results = mockResults;
       const message = error instanceof Error ? error.message : 'Search failed.';
       setSearchError(`${message} Showing sample results instead.`);
     } finally {
+      setSearchResults(results);
+
+      if (user && results.length > 0) {
+        try {
+          const searchDocRef = doc(collection(db, 'searches'));
+          await setDoc(searchDocRef, {
+            userId: user.uid,
+            query: queryText,
+            results: results.slice(0, 5),
+            patentIds: [],
+            mermaidCode: null,
+            privacyMode,
+            timestamp: serverTimestamp(),
+          });
+          setActiveSearchId(searchDocRef.id);
+        } catch (historyError) {
+          console.error('History save error:', historyError);
+        }
+      }
+
       setIsSearching(false);
     }
   };
@@ -249,10 +273,35 @@ export default function App() {
       }
       
       // Clean up mermaid code block markers
-      const cleanCode = code?.replace(/```mermaid\n?|```/g, '').trim() || "";
+      const cleanCode = code?.replace(/```mermaid\n?|```/g, '').trim() || '';
       setDiagramCode(cleanCode);
 
       if (user) {
+        const historyPayload = {
+          userId: user.uid,
+          query: searchQuery.trim(),
+          results: searchResults.slice(0, 5),
+          patentIds: selectedPatents,
+          mermaidCode: cleanCode,
+          privacyMode,
+          timestamp: serverTimestamp(),
+        };
+
+        try {
+          if (activeSearchId) {
+            await setDoc(doc(db, 'searches', activeSearchId), historyPayload, { merge: true });
+          } else {
+            const searchDocRef = doc(collection(db, 'searches'));
+            await setDoc(searchDocRef, historyPayload);
+            setActiveSearchId(searchDocRef.id);
+          }
+        } catch (historyUpdateError) {
+          console.warn('Search history update was blocked; creating a new saved entry instead.', historyUpdateError);
+          const fallbackSearchDocRef = doc(collection(db, 'searches'));
+          await setDoc(fallbackSearchDocRef, historyPayload);
+          setActiveSearchId(fallbackSearchDocRef.id);
+        }
+
         await setDoc(doc(collection(db, 'diagrams')), {
           userId: user.uid,
           patentIds: selectedPatents,
@@ -271,6 +320,15 @@ export default function App() {
     setSelectedPatents(prev => 
       prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
     );
+  };
+
+  const restoreHistoryItem = (item: any) => {
+    setSearchQuery(item.query || '');
+    setSearchResults(Array.isArray(item.results) ? item.results : []);
+    setSelectedPatents(Array.isArray(item.patentIds) ? item.patentIds : []);
+    setDiagramCode(item.mermaidCode || null);
+    setSearchError(null);
+    setActiveSearchId(item.id);
   };
 
   if (!user) {
@@ -494,10 +552,19 @@ export default function App() {
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {history.slice(0, 4).map((item) => (
-                <div key={item.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer hover:border-blue-200 transition-all">
+                <div
+                  key={item.id}
+                  onClick={() => restoreHistoryItem(item)}
+                  className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between group cursor-pointer hover:border-blue-200 transition-all"
+                >
                   <div>
                     <p className="text-sm font-medium text-slate-700 truncate max-w-[150px]">{item.query}</p>
-                    <p className="text-xs text-slate-400">{new Date(item.timestamp?.toDate()).toLocaleDateString()}</p>
+                    <p className="text-xs text-slate-400">
+                      {item.timestamp?.toDate ? new Date(item.timestamp.toDate()).toLocaleDateString() : 'Saved just now'}
+                    </p>
+                    {item.mermaidCode && (
+                      <p className="text-xs text-blue-600 mt-1">Diagram saved</p>
+                    )}
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-500 transition-colors" />
                 </div>
