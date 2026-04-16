@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PDFPage } from '../lib/PDFProcessor';
 import { VisualizationHub } from './VisualizationHub';
-import { LayoutGrid, FileText, BrainCircuit } from 'lucide-react';
+import { LayoutGrid, FileText, BrainCircuit, Boxes } from 'lucide-react';
+import { PatentAssemblyScene } from './PatentAssemblyScene';
 
 interface PDFGalleryProps {
   pages: PDFPage[];
@@ -10,7 +11,11 @@ interface PDFGalleryProps {
   analysisResults?: string;
 }
 
-export function PDFGallery({ pages, isAnalyzing, analysisResults }: PDFGalleryProps) {
+export function PDFGallery({
+  pages,
+  isAnalyzing,
+  analysisResults,
+}: PDFGalleryProps) {
   const [selectedPageIndex, setSelectedPageIndex] = useState(0);
 
   // Parse analysis results by page marker "PAGE X:"
@@ -83,6 +88,27 @@ export function PDFGallery({ pages, isAnalyzing, analysisResults }: PDFGalleryPr
           </div>
         )}
       </div>
+
+      {analysisResults && (
+        <section className="semantic-scene-stage glass">
+          <div className="semantic-scene-stage-header">
+            <BrainCircuit size={16} color="#8AB4F8" />
+            <h3>Document Structure Scene</h3>
+          </div>
+          <VisualizationHub content={analysisResults} renderMode="scene-only" />
+        </section>
+      )}
+
+      <section className="semantic-scene-stage glass">
+        <div className="semantic-scene-stage-header">
+          <Boxes size={16} color="#81C995" />
+          <h3>Assembled Multi-Part 3D Scene</h3>
+        </div>
+        <div style={{ color: 'rgba(255,255,255,0.72)', fontSize: '0.82rem', marginBottom: '0.5rem' }}>
+          Each object is reconstructed as an individual mesh and positioned into a shared isometric-style system view.
+        </div>
+        <PatentAssemblyScene />
+      </section>
 
       {/* Analysis Stage */}
       <div className="analysis-stage">

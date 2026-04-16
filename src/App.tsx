@@ -36,6 +36,7 @@ function App() {
     }
   }, [messages, isLoading, isUploading]);
 
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -164,12 +165,13 @@ function App() {
           prev.map(msg => msg.id === modelMessageId ? { ...msg, text: msg.text + "\n\n[Error during streaming]" } : msg)
         );
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
+      const message = error instanceof Error ? error.message : 'Unknown error';
       const errorMessage: ChatMessage = {
         id: Date.now().toString(),
         role: 'model',
-        text: `An error occurred: ${error.message}`,
+        text: `An error occurred: ${message}`,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);

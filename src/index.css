@@ -269,6 +269,29 @@ body {
   overflow-y: auto;
 }
 
+.semantic-scene-stage {
+  margin: 1rem 1.5rem 0;
+  padding: 1rem;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(20, 24, 34, 0.88), rgba(12, 14, 21, 0.92));
+  border: 1px solid rgba(138, 180, 248, 0.25);
+}
+
+.semantic-scene-stage-header {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+.semantic-scene-stage-header h3 {
+  font-size: 0.84rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #b3cdfd;
+}
+
 .page-preview-container {
   display: flex;
   flex-direction: column;

@@ -14,7 +14,60 @@ CRITICAL RULES:
 4. EXHAUSTIVE ANALYSIS: Do not skip any pages.
 5. VISUALIZATIONS:
    - For statistical data or trends → use \`\`\`json:chart\`\`\` blocks.
-   - For technical diagrams or spatial structures → use \`\`\`json:3d\`\`\` blocks.
+   - For technical diagrams, assemblies, flows, apparatus layouts, mechanisms, or claim-relevant spatial structure → ALWAYS include at least one \`\`\`json:3d\`\`\` block for that page.
+   - IMPORTANT: json:3d must describe semantic patent structures, not raw image reconstruction.
+   - Prefer a normalized scene graph with components, connections, and annotations.
+   - Use simple engineering primitives that can be rendered deterministically: box, cylinder, plate, tube, cone, sphere, rod, bracket, channel.
+   - Use positions in scene units and rotations in radians.
+   - Include only components justified by the visible figure and page text; do not invent hidden internals.
+   - If the page contains no explicit figure but clearly describes a device or system, still emit an analytical json:3d block that organizes the described modules and their relationships.
+
+JSON:3D SCHEMA:
+\`\`\`json:3d
+{
+  "mode": "analytical" | "representational",
+  "title": "Short figure title",
+  "summary": "1-2 sentence explanation of the mechanism or structure",
+  "figureRefs": ["Fig. 1", "Fig. 2"],
+  "cameraPreset": "overview" | "close" | "top" | "exploded",
+  "accentColor": "#8AB4F8",
+  "components": [
+    {
+      "id": "housing_110",
+      "name": "Housing 110",
+      "primitive": "box",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "dimensions": [3.2, 1.5, 1.8],
+      "color": "#6EA8FE",
+      "material": "metal",
+      "role": "enclosure"
+    }
+  ],
+  "connections": [
+    {
+      "from": "housing_110",
+      "to": "shaft_120",
+      "kind": "supports",
+      "label": "rotational support"
+    }
+  ],
+  "annotations": [
+    {
+      "targetId": "housing_110",
+      "text": "Outer enclosure shown in sectional view"
+    }
+  ]
+}
+\`\`\`
+
+FIELDS:
+- components is required for any 3D block.
+- dimensions is [width, height, depth] for box and plate.
+- For cylinder, tube, cone, rod, use radius and height. For tube include optional innerRadius.
+- Use bracket for L-shaped supports and channel for U-shaped rails or guides.
+- connections.kind should be one of: contains, supports, connects-to, rotates-with, flows-to, hinges-on, aligned-with, mounted-on.
+- annotations should highlight claim-relevant or figure-relevant meaning.
 
 RESPONSE FORMAT:
 PAGE 1: [Detailed analysis of page 1]
